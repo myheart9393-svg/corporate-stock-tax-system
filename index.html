@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>상장주식 세무조정 자동화 시스템</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ───────────────────────── 상단 헤더 ───────────────────────── -->
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-title">
+        <span class="header-icon">&#9654;</span>
+        <h1>상장주식 세무조정 자동화 시스템</h1>
+      </div>
+      <div class="header-right">
+        <span id="flag-badge" class="flag-badge hidden"></span>
+        <button class="btn-outline" id="btn-reset-data">데이터 초기화</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- ───────────────────────── 탭 네비게이션 ───────────────────────── -->
+  <nav class="tab-nav">
+    <button class="tab-btn active" data-tab="dashboard">대시보드</button>
+    <button class="tab-btn" data-tab="stock-master">주식 마스터</button>
+    <button class="tab-btn" data-tab="entity-master">엔티티 마스터</button>
+    <button class="tab-btn" data-tab="transaction">거래 입력</button>
+    <button class="tab-btn" data-tab="tax-basis">세무 원가 현황</button>
+    <button class="tab-btn" data-tab="reserve-ledger">유보 원장</button>
+    <button class="tab-btn" data-tab="report">보고서 / 출력</button>
+  </nav>
+
+  <!-- ───────────────────────── 메인 컨텐츠 ───────────────────────── -->
+  <main class="main-content">
+
+    <!-- ═══════════════ 대시보드 ═══════════════ -->
+    <section id="tab-dashboard" class="tab-content active">
+      <div class="dashboard-cards">
+
+        <!-- 포트폴리오 요약 카드 -->
+        <div class="card">
+          <div class="card-header">포트폴리오 요약</div>
+          <div class="card-body" id="card-portfolio">
+            <div class="stat-row"><span class="stat-label">보유 포지션</span><span class="stat-value" id="stat-positions">-</span></div>
+            <div class="stat-row"><span class="stat-label">회계 장부가 합계</span><span class="stat-value" id="stat-acct-total">-</span></div>
+            <div class="stat-row"><span class="stat-label">세무 장부가 합계 (이동평균)</span><span class="stat-value" id="stat-tax-total-moving">-</span></div>
+            <div class="stat-row"><span class="stat-label">세무 장부가 합계 (총평균)</span><span class="stat-value" id="stat-tax-total-total">-</span></div>
+          </div>
+        </div>
+
+        <!-- 유보 현황 카드 -->
+        <div class="card">
+          <div class="card-header">유보 잔액 현황</div>
+          <div class="card-body" id="card-reserve">
+            <table class="inner-table">
+              <thead>
+                <tr><th>엔티티</th><th>종목</th><th>유보 잔액</th><th>유형</th></tr>
+              </thead>
+              <tbody id="reserve-summary-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Red Flag 카드 -->
+        <div class="card card-flag" id="card-flags">
+          <div class="card-header">검증 결과 (항등식 체크)</div>
+          <div class="card-body" id="flag-panel">
+            <p class="no-flag">&#10003; 모든 포지션이 항등식을 충족합니다.</p>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 최근 거래 이력 -->
+      <div class="section-block">
+        <div class="section-block-header">
+          <h3>최근 거래 이력</h3>
+          <button class="btn-export" onclick="Exporter.entityPositions()">&#8595; 포지션 리포트 추출</button>
+        </div>
+        <div class="table-wrap" id="recent-tx-wrap">
+          <table class="data-table" id="recent-tx-table">
+            <thead>
+              <tr>
+                <th>거래일자</th><th>엔티티</th><th>종목</th><th>거래유형</th>
+                <th>수량</th><th>단가</th><th>회계손익</th><th>세무조정</th>
+              </tr>
+            </thead>
+            <tbody id="recent-tx-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 주식 마스터 ═══════════════ -->
+    <section id="tab-stock-master" class="tab-content">
+      <div class="section-block">
+        <div class="section-block-header">
+          <h2>주식 마스터 관리</h2>
+          <div style="display:flex;align-items:center;gap:0.5rem">
+            <div id="stock-bulk-bar" class="bulk-bar hidden">
+              <span id="stock-sel-count" class="bulk-count"></span>
+              <button class="btn-danger" onclick="UI.deleteSelectedStocks()">선택 삭제</button>
+            </div>
+            <button class="btn-outline" style="border-color:var(--accent);color:var(--accent)"
+                    onclick="UI.openBulkStockForm()">&#9783; 여러 종목 추가</button>
+            <button class="btn-primary" onclick="UI.openStockForm()">+ 종목 추가</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="col-check">
+                  <input type="checkbox" id="stock-check-all" title="전체 선택"
+                         onchange="UI.toggleAllStocks(this)" />
+                </th>
+                <th>종목코드</th><th>종목명</th><th>시장구분</th><th>ISIN</th><th>자산분류</th><th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="stock-master-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 엔티티 마스터 ═══════════════ -->
+    <section id="tab-entity-master" class="tab-content">
+      <div class="section-block">
+        <div class="section-block-header">
+          <h2>엔티티 마스터 관리</h2>
+          <button class="btn-primary" onclick="UI.openEntityForm()">+ 엔티티 추가</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>엔티티ID</th><th>엔티티명</th><th>회사코드</th><th>펀드코드</th>
+                <th>계좌번호</th><th>증권사</th><th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="entity-master-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 거래 입력 ═══════════════ -->
+    <section id="tab-transaction" class="tab-content">
+      <div class="tx-layout">
+
+        <!-- 거래 입력 폼 패널 -->
+        <div class="tx-form-panel">
+          <h2>거래 입력</h2>
+          <div id="tx-edit-banner" class="tx-edit-banner hidden">
+            <span id="tx-edit-banner-text">거래 수정 중</span>
+            <button type="button" class="btn-ghost" onclick="UI.cancelEditTransaction()">취소</button>
+          </div>
+          <form id="transaction-form" autocomplete="off" novalidate>
+
+            <!-- 거래 유형 선택 -->
+            <div class="form-group">
+              <label class="form-label">거래 유형</label>
+              <div class="radio-group" id="tx-type-group">
+                <label class="radio-label">
+                  <input type="radio" name="tx_type" value="BUY" checked onchange="UI.onTxTypeChange()" />
+                  매수
+                </label>
+                <label class="radio-label">
+                  <input type="radio" name="tx_type" value="SELL" onchange="UI.onTxTypeChange()" />
+                  매도
+                </label>
+                <label class="radio-label">
+                  <input type="radio" name="tx_type" value="EVAL_UP" onchange="UI.onTxTypeChange()" />
+                  평가이익
+                </label>
+                <label class="radio-label">
+                  <input type="radio" name="tx_type" value="EVAL_DOWN" onchange="UI.onTxTypeChange()" />
+                  평가손실
+                </label>
+                <label class="radio-label">
+                  <input type="radio" name="tx_type" value="STOCK_DIV" onchange="UI.onTxTypeChange()" />
+                  주식배당/무상증자
+                </label>
+                <label class="radio-label">
+                  <input type="radio" name="tx_type" value="STOCK_SPLIT" onchange="UI.onTxTypeChange()" />
+                  액면분할
+                </label>
+              </div>
+            </div>
+
+            <!-- 공통 필드 -->
+            <div class="form-group">
+              <label class="form-label" for="tx-date">기준일자</label>
+              <input type="date" id="tx-date" name="tx_date" class="form-input" required oninput="UI.updatePreview()" />
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="tx-entity">엔티티</label>
+              <select id="tx-entity" name="entity_id" class="form-input" required onchange="UI.updatePreview()">
+                <option value="">-- 선택 --</option>
+              </select>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="tx-stock">종목코드</label>
+              <select id="tx-stock" name="stock_code" class="form-input" required
+                      onchange="UI.updatePreview(); UI._applyDefaultFeeTreatment()">
+                <option value="">-- 선택 --</option>
+              </select>
+            </div>
+
+            <!-- 매수/매도 전용 필드 -->
+            <div id="fields-trade">
+              <div class="form-group">
+                <label class="form-label" for="tx-qty">수량 (주)</label>
+                <input type="text" inputmode="numeric" id="tx-qty" name="qty" class="form-input" required
+                       oninput="UI._formatNumberInput(this); UI.updatePreview()" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="tx-price">단가 (원)</label>
+                <input type="text" inputmode="numeric" id="tx-price" name="unit_price" class="form-input" required
+                       oninput="UI._formatNumberInput(this); UI.updatePreview()" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="tx-comm">수수료 (원)</label>
+                <input type="text" inputmode="numeric" id="tx-comm" name="commission" class="form-input" value="0" required
+                       oninput="UI._formatNumberInput(this); UI.updatePreview()" />
+              </div>
+            </div>
+
+            <!-- 매수 전용: 수수료 회계처리 방식 -->
+            <div id="fields-fee-treatment" class="form-group hidden">
+              <label class="form-label">수수료 회계처리 방식</label>
+              <div class="radio-group">
+                <label class="radio-label">
+                  <input type="radio" id="fee-treatment-expense" name="fee_treatment" value="EXPENSE" checked onchange="UI.updatePreview()" />
+                  비용계상 (당기손익 반영)
+                </label>
+                <label class="radio-label">
+                  <input type="radio" id="fee-treatment-capitalize" name="fee_treatment" value="CAPITALIZE" onchange="UI.updatePreview()" />
+                  자산계상 (취득원가 가산)
+                </label>
+              </div>
+            </div>
+
+            <!-- 평가 전용 필드 -->
+            <div id="fields-eval" class="hidden">
+              <div class="form-group">
+                <label class="form-label" for="tx-eval">평가손익 금액 (원)</label>
+                <input type="text" inputmode="numeric" id="tx-eval" name="eval_amount" class="form-input" required
+                       placeholder="이익/손실 절대값 입력" oninput="UI._formatNumberInput(this); UI.updatePreview()" />
+              </div>
+            </div>
+
+            <!-- 주식배당/무상증자 전용 필드 -->
+            <div id="fields-stockdiv" class="hidden">
+              <div class="form-group">
+                <label class="form-label" for="tx-div-qty">증가 주수 (주)</label>
+                <input type="text" inputmode="numeric" id="tx-div-qty" name="div_qty" class="form-input" required
+                       placeholder="배당/증자로 늘어난 주식 수" oninput="UI._formatNumberInput(this); UI.updatePreview()" />
+              </div>
+            </div>
+
+            <!-- 액면분할 전용 필드 -->
+            <div id="fields-split" class="hidden">
+              <div class="form-group">
+                <label class="form-label" for="tx-split-ratio">분할 비율 (예: 1:5 분할 → 5 입력)</label>
+                <input type="number" id="tx-split-ratio" name="split_ratio" class="form-input" min="1.01" step="0.01" required
+                       placeholder="분할 후 배수" oninput="UI.updatePreview()" />
+              </div>
+            </div>
+
+            <button type="submit" id="tx-submit-btn" class="btn-primary btn-full">거래 저장 및 세무조정 실행</button>
+          </form>
+        </div>
+
+        <!-- 세무조정 미리보기 패널 -->
+        <div class="tx-preview-panel">
+          <h3>세무조정 자동 미리보기</h3>
+          <div id="tax-adj-preview">
+            <p class="preview-placeholder">거래 정보를 입력하면 세무조정 미리보기가 표시됩니다.</p>
+          </div>
+          <div id="validation-preview"></div>
+        </div>
+
+      </div>
+
+      <!-- 거래 이력 -->
+      <div class="section-block" style="margin-top:2rem;">
+        <div class="section-block-header">
+          <h3>거래 이력 전체</h3>
+          <div class="filter-row">
+            <select id="alltx-filter-entity" class="form-input form-input-sm" onchange="UI.renderAllTx()">
+              <option value="">전체 엔티티</option>
+            </select>
+            <select id="alltx-filter-stock" class="form-input form-input-sm" onchange="UI.renderAllTx()">
+              <option value="">전체 종목</option>
+            </select>
+          </div>
+          <button class="btn-export" onclick="Exporter.transactions()">&#8595; 전체 거래내역 CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>거래일자</th><th>엔티티</th><th>종목</th><th>유형</th>
+                <th>수량</th><th>단가</th><th>수수료</th><th>회계손익</th><th>세무조정</th><th>관리</th>
+              </tr>
+            </thead>
+            <tbody id="all-tx-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ─── CSV / Excel 일괄 업로드 ─── -->
+      <div class="section-block upload-section" style="margin-top:2rem;" id="bulk-upload-section">
+        <div class="section-block-header">
+          <h3>CSV / Excel 일괄 업로드 (Bulk Upload)</h3>
+          <div class="btn-group">
+            <button class="btn-export" onclick="BulkUploader.downloadTemplate()">&#8595; 템플릿 CSV 다운로드</button>
+            <button class="btn-export" id="btn-upload-reset" onclick="BulkUploader.reset()" style="display:none">&#8635; 초기화</button>
+          </div>
+        </div>
+
+        <!-- STEP 1: 파일 드롭존 -->
+        <div id="upload-dropzone" class="dropzone">
+          <div class="dropzone-inner">
+            <div class="dropzone-icon">&#128193;</div>
+            <p class="dropzone-main">CSV 또는 .xlsx 파일을 여기에 드래그하거나</p>
+            <label class="btn-primary" style="cursor:pointer">
+              파일 선택
+              <input type="file" id="upload-file-input" accept=".csv,.xlsx" style="display:none" />
+            </label>
+            <p class="dropzone-hint">필수 컬럼: 거래일자, 종목코드, 거래유형, 수량, 단가<br/>거래유형: 매수 / 매도 / 평가이익 / 평가손실</p>
+          </div>
+        </div>
+
+        <!-- STEP 2~6: 파일 선택 후 표시 영역 -->
+        <div id="upload-panel" class="hidden">
+
+          <!-- 파일 정보 바 -->
+          <div class="upload-info-bar" id="upload-info-bar"></div>
+
+          <!-- STEP 2: 기본 엔티티 선택 (CSV에 entity_id 없을 때 사용) -->
+          <div class="upload-option-row">
+            <label class="form-label" style="margin:0">기본 엔티티 <small>(CSV에 엔티티 컬럼 없을 때 적용)</small></label>
+            <select id="upload-default-entity" class="form-input form-input-sm">
+              <option value="">-- 선택 --</option>
+            </select>
+          </div>
+
+          <!-- STEP 3: 컬럼 매핑 -->
+          <div class="upload-mapping-wrap" id="upload-mapping-wrap">
+            <div class="upload-step-title">STEP 3 · 컬럼 매핑 확인</div>
+            <div id="upload-mapping-grid" class="upload-mapping-grid"></div>
+          </div>
+
+          <!-- STEP 4: 미리보기 (상위 5행) -->
+          <div class="upload-preview-wrap" id="upload-preview-wrap">
+            <div class="upload-step-title">STEP 4 · 데이터 미리보기 (최대 5행)</div>
+            <div class="table-wrap" id="upload-preview-table"></div>
+          </div>
+
+          <!-- STEP 5~6: 실행 & 결과 -->
+          <div class="upload-execute-row" id="upload-execute-row">
+            <span id="upload-count-label" class="upload-count"></span>
+            <button class="btn-primary" id="btn-upload-execute" onclick="BulkUploader.execute()">
+              &#9654; 일괄 처리 실행
+            </button>
+          </div>
+
+          <!-- 결과 패널 -->
+          <div id="upload-results" class="hidden"></div>
+
+        </div><!-- #upload-panel -->
+      </div><!-- .upload-section -->
+
+    </section>
+
+    <!-- ═══════════════ 세무 원가 현황 ═══════════════ -->
+    <section id="tab-tax-basis" class="tab-content">
+      <div class="section-block">
+        <div class="section-block-header">
+          <h2>세무 원가 현황 (회계 vs 세무 비교)</h2>
+          <div class="filter-row">
+            <select id="basis-filter-entity" class="form-input form-input-sm" onchange="UI.renderTaxBasis()">
+              <option value="">전체 엔티티</option>
+            </select>
+            <select id="basis-filter-stock" class="form-input form-input-sm" onchange="UI.renderTaxBasis()">
+              <option value="">전체 종목</option>
+            </select>
+          </div>
+          <div class="btn-group">
+            <button class="btn-export" onclick="Exporter.taxBasis()">&#8595; 세무원가 CSV</button>
+            <button class="btn-export" onclick="Exporter.printSection('tax-basis')">&#9113; 인쇄</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table basis-table">
+            <thead>
+              <tr>
+                <th rowspan="2">엔티티</th>
+                <th rowspan="2">종목</th>
+                <th rowspan="2">잔량</th>
+                <th colspan="2" class="col-group acct-group">회계 (장부가)</th>
+                <th colspan="2" class="col-group moving-group">세무 · 이동평균법</th>
+                <th colspan="2" class="col-group total-group">세무 · 총평균법</th>
+                <th rowspan="2">유보 잔액</th>
+                <th rowspan="2">검증</th>
+              </tr>
+              <tr>
+                <th class="acct-group">단가</th><th class="acct-group">장부가</th>
+                <th class="moving-group">단가</th><th class="moving-group">장부가</th>
+                <th class="total-group">단가</th><th class="total-group">장부가</th>
+              </tr>
+            </thead>
+            <tbody id="tax-basis-body"></tbody>
+          </table>
+        </div>
+        <div class="legend">
+          <span class="legend-item acct-dot">회계 장부가</span>
+          <span class="legend-item moving-dot">세무 · 이동평균법</span>
+          <span class="legend-item total-dot">세무 · 총평균법</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 유보 원장 ═══════════════ -->
+    <section id="tab-reserve-ledger" class="tab-content">
+      <div class="section-block">
+        <div class="section-block-header">
+          <h2>유보 원장 (J&amp;B Ledger)</h2>
+          <div class="filter-row">
+            <select id="ledger-filter-entity" class="form-input form-input-sm" onchange="UI.renderLedger()">
+              <option value="">전체 엔티티</option>
+            </select>
+            <select id="ledger-filter-stock" class="form-input form-input-sm" onchange="UI.renderLedger()">
+              <option value="">전체 종목</option>
+            </select>
+            <button class="btn-export" onclick="Exporter.reserveLedger()">&#8595; 유보원장 CSV</button>
+            <button class="btn-export" onclick="Exporter.printSection('reserve-ledger')">&#9113; 인쇄</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>관리번호</th><th>기준일자</th><th>엔티티</th><th>종목</th>
+                <th>세무조정구분</th><th>유보발생액</th><th>유보감소액</th>
+                <th>기말유보잔액</th><th>조정코드</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-body"></tbody>
+          </table>
+        </div>
+        <!-- 합계 행 -->
+        <div class="ledger-summary" id="ledger-summary"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════ 보고서 / 출력 ═══════════════ -->
+    <section id="tab-report" class="tab-content">
+
+      <!-- 기간 필터 공통 바 -->
+      <div class="report-filter-bar">
+        <span class="filter-label">조회 기간</span>
+        <input type="date" id="rpt-from" class="form-input form-input-sm" />
+        <span style="padding:0 .3rem">~</span>
+        <input type="date" id="rpt-to"   class="form-input form-input-sm" />
+        <select id="rpt-filter-entity" class="form-input form-input-sm" onchange="UI.renderReport()">
+          <option value="">전체 엔티티</option>
+        </select>
+        <select id="rpt-filter-stock" class="form-input form-input-sm" onchange="UI.renderReport()">
+          <option value="">전체 종목</option>
+        </select>
+        <button class="btn-primary" onclick="UI.renderReport()">적용</button>
+        <button class="btn-export" onclick="UI.renderReport(true)">전체 기간</button>
+      </div>
+
+      <div class="report-grid">
+
+        <!-- ① 세무조정 명세서 -->
+        <div class="section-block">
+          <div class="section-block-header">
+            <h3>① 세무조정 명세서 (소득금액조정합계표)</h3>
+            <div class="btn-group">
+              <button class="btn-export" onclick="Exporter.taxAdjStatement()">&#8595; CSV</button>
+              <button class="btn-export" onclick="Exporter.printSection('rpt-tax-adj')">&#9113; 인쇄</button>
+            </div>
+          </div>
+          <div id="rpt-tax-adj" class="table-wrap">
+            <table class="data-table" id="rpt-tax-adj-table">
+              <thead>
+                <tr>
+                  <th>엔티티</th><th>종목</th><th>기준일자</th>
+                  <th>세무조정구분</th><th>조정사유</th>
+                  <th>조정금액</th><th>소득처분</th>
+                </tr>
+              </thead>
+              <tbody id="rpt-tax-adj-body"></tbody>
+              <tfoot id="rpt-tax-adj-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- ② 회계손익 vs 세무손익 비교표 -->
+        <div class="section-block">
+          <div class="section-block-header">
+            <h3>② 회계손익 vs 세무손익 비교표 (처분 거래)</h3>
+            <div class="btn-group">
+              <button class="btn-export" onclick="Exporter.gainLossComparison()">&#8595; CSV</button>
+              <button class="btn-export" onclick="Exporter.printSection('rpt-gain-loss')">&#9113; 인쇄</button>
+            </div>
+          </div>
+          <div id="rpt-gain-loss" class="table-wrap">
+            <table class="data-table" id="rpt-gain-loss-table">
+              <thead>
+                <tr>
+                  <th>매도일자</th><th>엔티티</th><th>종목</th>
+                  <th>수량</th><th>매도단가</th><th>처분대가</th>
+                  <th>회계 처분손익</th>
+                  <th>세무 처분손익<br/>(이동평균)</th>
+                  <th>세무 처분손익<br/>(총평균)</th>
+                  <th>세무조정(추인)</th>
+                </tr>
+              </thead>
+              <tbody id="rpt-gain-loss-body"></tbody>
+              <tfoot id="rpt-gain-loss-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+
+        <!-- ③ 기간별 거래내역 -->
+        <div class="section-block">
+          <div class="section-block-header">
+            <h3>③ 기간별 거래내역</h3>
+            <div class="btn-group">
+              <button class="btn-export" onclick="Exporter.transactions(true)">&#8595; CSV (기간 필터)</button>
+              <button class="btn-export" onclick="Exporter.printSection('rpt-period-tx')">&#9113; 인쇄</button>
+            </div>
+          </div>
+          <div id="rpt-period-tx" class="table-wrap">
+            <table class="data-table" id="rpt-period-tx-table">
+              <thead>
+                <tr>
+                  <th>거래일자</th><th>엔티티</th><th>종목</th><th>유형</th>
+                  <th>수량</th><th>단가</th><th>수수료</th>
+                  <th>취득/처분원가</th><th>회계손익</th><th>세무조정</th>
+                </tr>
+              </thead>
+              <tbody id="rpt-period-tx-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- ④ 엔티티별 포지션 리포트 -->
+        <div class="section-block">
+          <div class="section-block-header">
+            <h3>④ 엔티티별 포지션 리포트 (현재 보유)</h3>
+            <div class="btn-group">
+              <button class="btn-export" onclick="Exporter.entityPositions()">&#8595; CSV</button>
+              <button class="btn-export" onclick="Exporter.printSection('rpt-position')">&#9113; 인쇄</button>
+            </div>
+          </div>
+          <div id="rpt-position" class="table-wrap">
+            <table class="data-table" id="rpt-position-table">
+              <thead>
+                <tr>
+                  <th>엔티티</th><th>종목코드</th><th>종목명</th>
+                  <th>잔량</th>
+                  <th>회계 단가</th><th>회계 장부가</th>
+                  <th>이동평균 단가</th><th>이동평균 장부가</th>
+                  <th>총평균 단가</th><th>총평균 장부가</th>
+                  <th>유보 잔액</th>
+                </tr>
+              </thead>
+              <tbody id="rpt-position-body"></tbody>
+              <tfoot id="rpt-position-foot"></tfoot>
+            </table>
+          </div>
+        </div>
+
+      </div><!-- .report-grid -->
+    </section>
+
+  </main>
+
+  <!-- ───────────────────────── 인쇄 전용 오버레이 ───────────────────────── -->
+  <div id="print-overlay" class="print-overlay hidden">
+    <div class="print-toolbar no-print">
+      <span id="print-title-bar"></span>
+      <div>
+        <button class="btn-primary" onclick="window.print()">&#9113; 인쇄 / PDF 저장</button>
+        <button class="btn-export" onclick="document.getElementById('print-overlay').classList.add('hidden')">닫기</button>
+      </div>
+    </div>
+    <div id="print-content" class="print-content"></div>
+  </div>
+
+  <!-- ───────────────────────── 모달 ───────────────────────── -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span id="modal-title" class="modal-title"></span>
+        <button class="modal-close" onclick="UI.closeModal()">&times;</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- ───────────────────────── 토스트 알림 ───────────────────────── -->
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- ───────────────────────── Top 버튼 ───────────────────────── -->
+  <button id="top-btn" class="top-btn hidden" onclick="window.scrollTo({top:0,behavior:'smooth'})" title="맨 위로">&#8679;</button>
+
+  <!-- CSV 파싱: PapaParse -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <!-- Excel(.xlsx) 파싱: SheetJS -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
